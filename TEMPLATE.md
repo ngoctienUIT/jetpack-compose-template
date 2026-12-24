@@ -1,81 +1,64 @@
-# Clone Checklist & Migration Guide
+# Start a new app from this template
 
-Follow this guide step-by-step when starting a new project from this template to ensure a seamless setup.
+## 1. Create the project
 
----
+```bash
+make create-project
+```
 
-## Phase 1: Identity & Branding (The "First 5 Minutes")
+It asks for the names, package and API URLs. To pass everything at once:
 
-1.  **Initialize**:
-    ```bash
-    make brand-init
-    ```
-2.  **Configure Identity**:
-    - Open `config/brand.properties`.
-    - Set `application_id` (e.g., `com.company.newapp`).
-    - Set `app_name_production` and `app_name_staging`.
-    - Set `theme_name` (this will be the name of your Compose theme class).
-3.  **Visual Assets**:
-    - Replace launcher icons in `brand/assets/icons/`.
-    - Replace splash logo in `brand/assets/splash/logo.png`.
-    - Set `primary_color` in `brand.properties`.
-4.  **Apply Identity**:
-    ```bash
-    make brand-apply
-    ```
-    *Note: This will rename your packages, update AndroidManifest, and generate your Color palette.*
+```bash
+python3 scripts/create_project.py \
+  --project-name acme-shop \
+  --package com.acme.shop \
+  --app-name "Acme Shop" \
+  --staging-app-name "Acme Shop Staging" \
+  --staging-api-url https://staging-api.acme.com/ \
+  --production-api-url https://api.acme.com/ \
+  --primary-color "#C62828" \
+  --primary-dark-color "#8E0000" \
+  --icon ~/Downloads/acme-logo.png \
+  --output ../acme-shop
+```
 
----
+The new project is renamed, branded, compiled and tested before the command reports success. It never
+contains this template's Firebase projects, your local secrets or this template's licence.
+`python3 scripts/create_project.py --help` lists every option.
 
-## Phase 2: Environment & Infrastructure
+## 2. Make it yours
 
-1.  **API Configuration**:
-    - Edit `secrets/env.staging.properties` and `secrets/env.production.properties`.
-    - Update `API_BASE_URL`.
-2.  **Firebase Integration**:
-    - Create projects in Firebase Console for both staging and production.
-    - Download `google-services.json` and place them in `brand/assets/firebase/staging/` and `production/`.
-    - Run `make brand-apply` to copy them to the app module.
-3.  **Release Signing**:
-    - Generate a release keystore.
-    - Copy `secrets/signing.properties.example` to `secrets/signing.properties`.
-    - Update keystore path and passwords (never commit this file).
+- [ ] Commit it and push it to the new repository. Everyone who clones it can build straight away.
+- [ ] Create a staging and a production Firebase project. Put the files in
+      `brand/assets/firebase/staging/` and `brand/assets/firebase/production/`, then run
+      `make brand-apply`. Production releases are blocked until you do.
+- [ ] If the app uses Google or Facebook login, put the ids in `secrets/env.*.properties.example` and commit
+      them. They ship inside the app, so they are not secrets. An empty id turns that login off.
+- [ ] Replace `@mobile-platform` and `@security` in `.github/CODEOWNERS` with your own teams.
+- [ ] Add a `LICENSE` if the project needs one.
 
----
+## 3. Match your backend
 
-## Phase 3: Core Logic Customization
+- [ ] Compare `AuthApiService` in `core:auth` with your API: login, sign-up, refresh, social login and
+      `POST auth/forgot-password`.
+- [ ] Check which device details `AppInfoConfig` sends as headers.
+- [ ] Update `NotificationRouteHandler` with your notification types.
+- [ ] Delete the sample screens you do not need. For a feature module, remove its folder, its line in
+      `settings.gradle.kts`, its line in `app/build.gradle.kts` and its routes. If it is one of the bottom
+      tabs, also remove it from `BottomNavTab` and `MainScreen`.
+- [ ] Replace the sample `User` table before the first release ([guide](README_ROOM.md)).
 
-1.  **Networking**:
-    - Define your Retrofit interfaces in `core/network/api/`.
-    - Provide them in `di/NetworkModule.kt`.
-2.  **Authentication**:
-    - Open `SplashScreen.kt`.
-    - Replace the hardcoded navigation logic with your Auth check (Token check).
-3.  **Deep Linking**:
-    - Update `core/config/NotificationRoutes.kt` with your app's specific deep link paths.
-4.  **Global UI Defaults**:
-    - Adjust `ui/component/theme/AppComponentDefaults.kt` to match your brand's button shapes, image corners, etc.
+## 4. Before the first release
 
----
+- [ ] Create a keystore, copy `secrets/signing.properties.example` to `secrets/signing.properties` and
+      fill it in.
+- [ ] Run `make verify` and `make bundle-production`, then install the release build and use it.
+- [ ] Protect the main branch and require the CI check.
 
-## Phase 4: Feature Development
+# Change the template itself
 
-1.  **Create your first feature**:
-    ```bash
-    make gen-feature
-    ```
-2.  **Register Route**:
-    - Add the new `@Serializable` route to `app/navigation/Route.kt`.
-3.  **Add to Host**:
-    - Register the screen in `app/navigation/AppNavHost.kt`.
+Run `make verify` and `make smoke` before you open a pull request. `make smoke` creates a project, clones
+it, adds a feature and builds the result. CI runs both.
 
----
-
-## Phase 5: Production Checklist (Before Release)
-
-- [ ] **R8 Verification**: Run `./gradlew :app:assembleProductionRelease` and verify the app opens without crashes.
-- [ ] **Privacy Policy**: Review `AppInfoConfig` in `ConfigModule.kt`. Ensure you only send necessary device headers.
-- [ ] **Security**: Ensure `base-config cleartextTrafficPermitted="false"` is set in `network_security_config.xml`.
-- [ ] **Database backup**: If storing sensitive data locally, verify `backup_rules.xml` and `data_extraction_rules.xml` exclude your Room database and passphrase prefs (see [README_ROOM.md](README_ROOM.md)).
-- [ ] **Localization**: Verify all hardcoded strings are moved to `strings.xml` (En/Vi).
-- [ ] **CI**: Push to GitHub/GitLab and ensure the CI pipeline passes.
+Anything between `template-only:start` and `template-only:end` in the Markdown files, `Makefile` and CI
+files is removed from new projects.

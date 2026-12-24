@@ -1,0 +1,9 @@
+<resources>
+    <string name="no_internet_title">Không có kết nối internet</string>
+    <string name="no_internet_message">Vui lòng kiểm tra cài đặt mạng và thử lại.</string>
+    <string name="error_network">Không có kết nối internet. Vui lòng thử lại.</string>
+    <string name="error_unknown">Đã xảy ra lỗi. Vui lòng thử lại.</string>
+    <string name="action_cancel">Hủy</string>
+    <string name="action_back">Quay lại</string>
+    <string name="action_retry">Thử lại</string>
+</resources>

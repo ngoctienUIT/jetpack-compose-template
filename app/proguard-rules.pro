@@ -88,16 +88,12 @@
 -dontwarn com.facebook.**
 -keepattributes Signature
 
-# --- App models & navigation routes ---
--keep class com.ngoctientnt.template.app.navigation.** { *; }
+# --- App models & navigation routes (wildcards cover every module) ---
+-keep class com.ngoctientnt.template.**.dto.** { *; }
+-keep class com.ngoctientnt.template.**.domain.model.** { *; }
 -keep class com.ngoctientnt.template.core.appinfo.model.** { *; }
--keep class com.ngoctientnt.template.core.network.dto.** { *; }
--keep class com.ngoctientnt.template.core.network.paging.dto.** { *; }
--keep class com.ngoctientnt.template.feature.explore.data.remote.dto.** { *; }
+-keep class com.ngoctientnt.template.core.navigation.** { *; }
 -keep class * extends androidx.paging.PagingSource { *; }
--keep class com.ngoctientnt.template.core.auth.data.remote.dto.** { *; }
--keep class com.ngoctientnt.template.core.auth.domain.model.** { *; }
--keep class com.ngoctientnt.template.core.database.domain.model.** { *; }
 
 # --- Security Crypto (legacy migration only) ---
 -keep class androidx.security.crypto.** { *; }

@@ -10,20 +10,21 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ngoctientnt.template.app.App
-import com.ngoctientnt.template.app.navigation.AppBackStack
-import com.ngoctientnt.template.app.navigation.AppNavigator
+import com.ngoctientnt.template.app.notification.NotificationRouteHandler
 import com.ngoctientnt.template.core.appinfo.AppInfoManager
 import com.ngoctientnt.template.core.auth.social.FacebookAuthCallbackRegistrar
+import com.ngoctientnt.template.core.designsystem.theme.AppTheme
+import com.ngoctientnt.template.core.navigation.AppBackStack
+import com.ngoctientnt.template.core.navigation.AppNavigator
+import com.ngoctientnt.template.core.navigation.NavEntryInstaller
 import com.ngoctientnt.template.core.notification.FcmTokenManager
-import com.ngoctientnt.template.core.notification.NotificationRouteHandler
-import com.ngoctientnt.template.feature.theme.ThemeViewModel
-import com.ngoctientnt.template.ui.theme.TemplateTheme
+import com.ngoctientnt.template.core.settings.theme.AppThemeMode
+import com.ngoctientnt.template.core.settings.theme.ThemeRepository
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -46,6 +47,12 @@ class MainActivity : AppCompatActivity() {
     lateinit var appInfoManager: AppInfoManager
 
     @Inject
+    lateinit var themeRepository: ThemeRepository
+
+    @Inject
+    lateinit var navEntryInstallers: Set<@JvmSuppressWildcards NavEntryInstaller>
+
+    @Inject
     lateinit var facebookAuthCallbackRegistrar: FacebookAuthCallbackRegistrar
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -62,14 +69,15 @@ class MainActivity : AppCompatActivity() {
         handleNotificationIntent(intent)
 
         setContent {
-            val themeViewModel: ThemeViewModel = hiltViewModel()
-            val themeMode by themeViewModel.currentThemeMode.collectAsStateWithLifecycle()
+            val themeMode by themeRepository.currentThemeMode
+                .collectAsStateWithLifecycle(initialValue = AppThemeMode.current())
 
-            TemplateTheme(themeMode = themeMode) {
+            AppTheme(themeMode = themeMode) {
                 App(
                     appBackStack = appBackStack,
                     appNavigator = appNavigator,
                     appInfoManager = appInfoManager,
+                    navEntryInstallers = navEntryInstallers,
                 )
             }
         }

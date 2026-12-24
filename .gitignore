@@ -1,29 +1,30 @@
+# Build output
+build/
+.gradle/
+.kotlin/
+.externalNativeBuild/
+.cxx/
+/captures/
+*.apk
+*.aab
+output-metadata.json
+*.hprof
+__pycache__/
+*.py[cod]
+
+# IDE and OS — Android Studio recreates these on import; only the shared inspections are committed
 *.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
+/.idea/*
+!/.idea/inspectionProfiles/
 .DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+Thumbs.db
+
+# Machine config and secrets — copy from the secrets/*.example files
 local.properties
-
-# Signing — copy from secrets/signing.properties.example
-# Brand — copy from config/brand.properties.example via ./scripts/brand init
-config/brand.properties
-
 secrets/signing.properties
 secrets/env.staging.properties
 secrets/env.production.properties
-secrets/*.jks
-secrets/*.keystore
+*.jks
+*.keystore
 
-# Firebase — copy from *.example after cloning (committed files are template placeholders)
-# app/src/staging/google-services.json
-# app/src/production/google-services.json
+# google-services.json is committed on purpose: the build needs it. The template ships placeholders.

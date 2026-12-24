@@ -1,0 +1,62 @@
+build:
+  maxIssues: 0
+
+config:
+  validation: true
+  warningsAsErrors: true
+
+complexity:
+  LongMethod:
+    active: true
+    threshold: 150
+  LongParameterList:
+    active: true
+    functionThreshold: 60
+    constructorThreshold: 20
+  ComplexCondition:
+    active: true
+    threshold: 5
+  TooManyFunctions:
+    active: true
+    thresholdInClasses: 15
+
+coroutines:
+  GlobalCoroutineUsage:
+    active: true
+  InjectDispatcher:
+    active: true
+
+exceptions:
+  TooGenericExceptionCaught:
+    active: false
+
+performance:
+  SpreadOperator:
+    active: false
+
+naming:
+  FunctionNaming:
+    active: true
+    ignoreAnnotated:
+      - Composable
+  MatchingDeclarationName:
+    active: false
+
+style:
+  ForbiddenComment:
+    active: false
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    active: true
+    maxLineLength: 120
+    excludeCommentStatements: true
+  UnusedPrivateMember:
+    active: true
+    ignoreAnnotated:
+      - Preview
+  ReturnCount:
+    active: true
+    max: 5
+  UnusedParameter:
+    active: false

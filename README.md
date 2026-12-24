@@ -1,148 +1,121 @@
-# Android Production Template
+# Template
 
-A high-performance, production-ready Android application template built with **Kotlin**, **Jetpack Compose**, and **Material Design 3**. This project is designed as a robust foundational layer for senior developers to bootstrap new projects in minutes, not days.
+Android app built with Kotlin, Jetpack Compose and Material 3, split into real Gradle modules.
 
----
+<!-- template-only:start -->
+> **This repository is the template.** To start an app, do not edit it. Run
+> `make create-project` and follow [TEMPLATE.md](TEMPLATE.md).
+<!-- template-only:end -->
 
-## 🎯 Project Philosophy
+## Get started
 
-- **Zero-Boilerplate**: Standardized Base classes and automated code generation for features.
-- **Production Hardened**: Pre-configured R8/Proguard rules, secure networking, and privacy-first defaults.
-- **Highly Scalable**: Feature-first package structure (MVI) that scales with complex business logic.
-- **Automation Driven**: One-command rebranding pipeline (Package Name, Icons, Colors, Firebase).
-- **Security First**: All sensitive local data is encrypted using **Jetpack DataStore + Google Tink**.
+You need JDK 17, Python 3 and the Android SDK (Android Studio installs it).
 
----
-
-## 🛠 Tech Stack & Architecture
-
-### Core Architecture
-- **Architecture**: **MVI (Model-View-Intent)** using a custom `BaseViewModel`.
-- **UI Framework**: **Jetpack Compose** with **Material 3**.
-- **Dependency Injection**: **Hilt** 2.59.
-- **Navigation**: **Navigation 3** + Kotlin Serialization (Type-safe, entry-based navigation).
-- **Concurrency**: Kotlin Coroutines & Flow.
-
-### Networking & Data
-- **Networking**: Retrofit 3 + OkHttp 5 + Kotlinx Serialization.
-- **Security**: **Google Tink** AEAD encryption for sensitive DataStore files.
-- **Local Storage**: DataStore Preferences + **Room** (Encrypted via SQLCipher in Release). See [README_ROOM.md](README_ROOM.md).
-- **Image Loading**: Coil 2.7 (optimized with shared OkHttp client).
-
-### Platform & DevEx
-- **Firebase**: Analytics, Messaging (FCM), Remote Config, Performance.
-- **Connectivity**: Real-time `NetworkConnectivityObserver` with global "No Internet" UI.
-- **Localization**: Per-app language support (En/Vi) via `AppCompatDelegate`.
-- **Edge-to-Edge**: Fully implemented using `enableEdgeToEdge()` and WindowInsets.
-
----
-
-## 🚀 Getting Started
-
-### 1. Requirements
-- **Android Studio** Ladybug or newer.
-- **JDK 17**.
-- **Android SDK** API 37.
-
-### 2. Initialization
 ```bash
-# Clone the repository
-git clone <repository-url>
-cd Template
-
-# Initialize your brand configuration and environment secrets
-make brand-init
+./gradlew :app:installStagingDebug  # installs the staging app on a device
+make verify                         # everything CI checks; run it before a pull request
 ```
 
-### 3. Identity Configuration
-1.  Edit `config/brand.properties`: Set `application_id`, `app_name`, and brand constants.
-2.  Add your assets: Place icons in `brand/assets/icons/` and splash logo in `brand/assets/splash/`.
-3.  Run the rebranding pipeline:
-    ```bash
-    make brand-apply
-    ```
-    *This script renames packages, updates the Manifest, and generates the theme palette.*
+There are two flavors, `staging` and `production`. Each has its own API URL, Firebase project and app
+name, and both can be installed on the same phone.
 
-### 4. API & Firebase
-1.  Configure `secrets/env.{staging|production}.properties` with your `API_BASE_URL`.
-2.  Place `google-services.json` in `brand/assets/firebase/{staging|production}/`.
-3.  Run `make brand-apply` again to sync Firebase configurations.
+## Modules
 
----
+Dependencies go one way: `app → feature → core`.
 
-## 🏗 Architecture & Patterns
+| Module | What it holds |
+|---|---|
+| `app` | Startup, splash, bottom tabs, Hilt wiring, Crashlytics |
+| `feature:auth` | Login, sign-up, forgot password |
+| `feature:explore` | **The example to copy**: API, paging, use case |
+| `feature:home` | Home, detail, favorites, activity |
+| `feature:profile` | Profile, theme and language settings |
+| `core:common` | `BaseViewModel`, `AppLogger`, `AppConfig` |
+| `core:navigation` | `AppNavigator` and every route |
+| `core:designsystem` | `AppTheme` and the `App*` components |
+| `core:network` | Retrofit, `ApiResult`, `NetworkManager`, paging base classes |
+| `core:auth` | Tokens, session, refresh, the signed-in Retrofit client, social login |
+| `core:database` | Room with a sample `User` table ([guide](README_ROOM.md)) |
+| `core:security` | Encrypted DataStore (Tink) |
+| `core:settings` | Saved theme and language |
+| `core:appinfo` | App and device details sent as request headers |
+| `core:notification` | Firebase messages and notifications |
+| `core:testing` | `MainDispatcherRule` and test libraries |
 
-### BaseViewModel (MVI)
-All features should extend `BaseViewModel<State, Intent, Effect>`. This ensures a predictable, unidirectional data flow.
+A feature never depends on another feature; Gradle stops the build if it does. To open another feature's
+screen, navigate to its route.
 
-- **State**: Persistent UI state (e.g., `data class LoginState(...)`).
-- **Intent**: User actions or events (e.g., `sealed class LoginIntent`).
-- **Effect**: One-time side effects like navigation or toasts (e.g., `sealed class LoginEffect`).
+## Add a feature
 
-Example usage in Screen:
+```bash
+make gen-feature NAME=OrderHistory
+```
+
+This creates `feature/order-history` with a screen, ViewModel, API service, repository, English and
+Vietnamese strings and tests. It also adds `OrderHistoryRoute` and registers the module, so the screen
+works right away:
+
 ```kotlin
-val state by viewModel.uiState.collectAsStateWithLifecycle()
-LaunchedEffect(Unit) {
-    viewModel.effect.collect { effect -> /* Handle navigation/toast */ }
+LocalAppNavigator.current.navigate(OrderHistoryRoute)
+```
+
+Then set the real endpoint in `OrderHistoryApiService` and shape the item to match the API.
+
+## How a screen works
+
+A ViewModel extends `BaseViewModel<State, Intent, Effect>`:
+
+- **State** is everything the screen shows. Change it with `reduce { copy(...) }`.
+- **Intent** is what the user did. The screen sends it to `onIntent`.
+- **Effect** happens once, such as a toast or navigation. Use `Nothing` if the screen has none.
+
+Repositories wrap calls in `networkManager.safeApiCall { ... }` and return an `ApiResult`. ViewModels call
+use cases, not repositories. Inject `@AuthenticatedRetrofit` for signed-in endpoints and `@PublicRetrofit`
+for the rest.
+
+A feature registers its screens in its own Hilt module, so nobody edits a shared navigation file:
+
+```kotlin
+@Provides
+@IntoSet
+fun provideHomeEntries(): NavEntryInstaller = {
+    entry<DetailRoute> { route -> DetailScreen(id = route.id) }
 }
 ```
 
-### Feature Scaffolding
-Generate a new MVI feature module in seconds:
-```bash
-make gen-feature
-```
-This creates the Screen, ViewModel, and Contract (State/Intent/Effect) files automatically.
+## Configuration
 
----
+| File | Committed? | What it sets |
+|---|---|---|
+| `config/brand.properties` | Yes | Package, app names, colours |
+| `secrets/env.*.properties.example` | Yes | API URL, Google and Facebook login ids for everyone |
+| `secrets/env.{staging,production}.properties` | No | Your local copy; replaces the whole file above |
+| `secrets/signing.properties` | No | Release keystore |
+| `app/src/{staging,production}/google-services.json` | Yes | Firebase project |
 
-## 📦 Project Structure
+To point your own build at another server, run `./scripts/brand init` and edit the copies it makes.
 
-```
-Template/
-├── app/                        # Main Android module
-│   ├── src/main/java/.../
-│   │   ├── app/                # Application class, Navigation & Global DI
-│   │   ├── core/               # Shared logic (Network, Security, Database, Architecture)
-│   │   ├── di/                 # Feature-specific Hilt modules
-│   │   ├── feature/            # Feature-based screens (Home, Auth, Profile, etc.)
-│   │   └── ui/                 # Design system (Theme, Components, AppToast)
-├── scripts/                    # Automation (Branding, Feature Gen)
-├── config/                     # Brand identity configuration
-├── secrets/                    # API Keys & Env (git-ignored)
-└── brand/                      # Raw assets (Icons, Firebase JSONs)
-```
+After editing `brand.properties` or adding files to [brand/assets](brand/assets/README.md), run
+`make brand-dry-run`, then `make brand-apply`. It renames packages and applies colours, icons, the splash
+logo and Firebase files.
 
----
+## Release
 
-## 🔐 Security & Privacy
+`make bundle-production` builds the minified, signed bundle. It stops if:
 
-- **Encryption**: Sensitive local data (Auth Tokens, Passphrases) uses `EncryptedPreferencesStoreFactory` which leverages **Google Tink** and **Jetpack DataStore**.
-- **Room**: Release builds use **SQLCipher** for full database encryption.
-- **Backup Rules**: `backup_rules.xml` and `data_extraction_rules.xml` are pre-configured to exclude sensitive data and internal databases from cloud backups.
-- **Networking**: `network_security_config.xml` enforces TLS 1.3 and prevents cleartext traffic.
+- Firebase is still a placeholder or belongs to the template.
+- `secrets/signing.properties` or the keystore is missing.
 
----
+Pushing a `v*` tag does the same in CI. The CI job needs the `RELEASE_*` variables listed in
+`scripts/ci/configure_signing.sh`.
 
-## 🔧 Automation Commands
+In release builds, `AppLogger.w` and `AppLogger.e` go to Crashlytics. Debug builds only write to Logcat.
 
-| Command | Description |
-|---------|-------------|
-| `make brand-init` | Scaffold project config and secrets |
-| `make brand-apply` | Apply Package Name, App Name, Icons, and Splash |
-| `make gen-feature` | Generate MVI boilerplate for a new feature |
-| `make brand-dry-run` | Preview all branding changes without applying |
+## Security
 
----
+- Tokens and the database passphrase are stored encrypted (Tink).
+- Release builds encrypt the Room database with SQLCipher. Debug builds do not, so you can inspect it.
+- Cleartext HTTP is blocked, and sensitive files are left out of cloud backups.
 
-## 📝 Roadmap
-
-- [x] DataStore + Tink Secure Storage.
-- [x] Navigation 3 Integration.
-- [ ] Paging 3 Integration Guide.
-- [ ] Automated Screen-shot Testing.
-
----
-
-## 📄 License
-Internal use only. See LICENSE for details.
+See also [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and
+[docs/decisions](docs/decisions).

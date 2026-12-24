@@ -2,46 +2,23 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.firebase.crashlytics)
     alias(libs.plugins.firebase.performance)
     alias(libs.plugins.google.services)
-    alias(libs.plugins.hilt)
-    alias(libs.plugins.ksp)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.serialization)
-}
-
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
-    arg("room.incremental", "true")
-    arg("room.expandProjection", "true")
+    id("template.hilt")
+    id("template.quality")
 }
 
 val signingPropertiesFile = rootProject.file("secrets/signing.properties")
 val signingProperties = Properties().apply {
     if (signingPropertiesFile.exists()) {
-        signingPropertiesFile.inputStream().use { load(it) }
+        signingPropertiesFile.reader().use { load(it) }
     }
 }
 
-fun loadBrandProperties(): Properties {
-    val brandFile = rootProject.file("config/brand.properties")
-    val exampleFile = rootProject.file("config/brand.properties.example")
-    val fileToLoad = brandFile.takeIf { it.exists() }
-        ?: exampleFile.takeIf { it.exists() }
-        ?: error(
-            "Missing config/brand.properties. " +
-                "Run ./scripts/brand init and edit config/brand.properties.",
-        )
-
-    if (!brandFile.exists()) {
-        logger.warn(
-            "config/brand.properties not found — using config/brand.properties.example defaults",
-        )
-    }
-
-    return Properties().apply {
-        fileToLoad.inputStream().use { load(it) }
-    }
+val brandProperties = Properties().apply {
+    rootProject.file("config/brand.properties").reader().use { load(it) }
 }
 
 data class BrandConfig(
@@ -58,13 +35,12 @@ data class BrandConfig(
 }
 
 fun brandConfig(): BrandConfig {
-    val props = loadBrandProperties()
     fun required(key: String): String =
-        props.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
+        brandProperties.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
             ?: error("Missing '$key' in brand config")
 
     fun optional(key: String, default: String): String =
-        props.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() } ?: default
+        brandProperties.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() } ?: default
 
     return BrandConfig(
         applicationId = required("application_id"),
@@ -89,19 +65,15 @@ fun loadEnvProperties(flavorName: String): Properties {
                 "Copy secrets/env.$flavorName.properties.example and fill in your values.",
         )
 
-    if (!envFile.exists()) {
-        logger.warn(
-            "secrets/env.$flavorName.properties not found — " +
-                "using secrets/env.$flavorName.properties.example defaults",
-        )
-    }
-
     return Properties().apply {
-        fileToLoad.inputStream().use { load(it) }
+        fileToLoad.reader().use { load(it) }
     }
 }
 
 fun String.toBuildConfigString(): String = "\"${replace("\\", "\\\\").replace("\"", "\\\"")}\""
+
+// Unescaped, an apostrophe breaks the build and a leading @ or ? is read as a resource reference.
+fun String.toStringResource(): String = replace("'", "\\'").replace("\"", "\\\"").replace(Regex("^[@?]"), "\\\\$0")
 
 data class EnvConfig(
     val apiBaseUrl: String,
@@ -176,7 +148,7 @@ fun com.android.build.api.dsl.ApplicationProductFlavor.applyEnv(
     dimension = "environment"
     applicationIdSuffix?.let { this.applicationIdSuffix = it }
     versionNameSuffix?.let { this.versionNameSuffix = it }
-    resValue("string", "app_name", appName)
+    resValue("string", "app_name", appName.toStringResource())
     buildConfigField("String", "ENVIRONMENT", "\"$environment\"")
     buildConfigField("String", "API_BASE_URL", env.apiBaseUrl.toBuildConfigString())
     buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", env.googleWebClientId.toBuildConfigString())
@@ -189,14 +161,12 @@ fun com.android.build.api.dsl.ApplicationProductFlavor.applyEnv(
 
 android {
     namespace = brand.applicationId
-    compileSdk {
-        version = release(37)
-    }
+    compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
         applicationId = brand.applicationId
-        minSdk = 24
-        targetSdk = 36
+        minSdk = libs.versions.minSdk.get().toInt()
+        targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = 1
         versionName = "1.0"
 
@@ -245,7 +215,6 @@ android {
         debug {
             versionNameSuffix = "-debug"
             isMinifyEnabled = false
-            isShrinkResources = false
         }
         release {
             isMinifyEnabled = true
@@ -254,9 +223,8 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            signingConfig = when {
-                signingPropertiesFile.exists() -> signingConfigs.getByName("release")
-                else -> signingConfigs.getByName("debug")
+            if (signingPropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
             }
         }
     }
@@ -281,98 +249,94 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    lint {
+        abortOnError = true
+        checkDependencies = true
+        warningsAsErrors = true
+        disable += setOf(
+            "AndroidGradlePluginVersion",
+            "GradleDependency",
+            "NewerVersionAvailable",
+            "OldTargetApi",
+        )
+    }
 }
 
 dependencies {
-    implementation(platform(libs.androidx.compose.bom))
-    implementation(platform(libs.firebase.bom))
+    implementation(project(":core:appinfo"))
+    implementation(project(":core:auth"))
+    implementation(project(":core:common"))
+    implementation(project(":core:database"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:navigation"))
+    implementation(project(":core:network"))
+    implementation(project(":core:notification"))
+    implementation(project(":core:settings"))
+
+    // Feature modules. `make gen-feature` adds a line here.
+    implementation(project(":feature:auth"))
+    implementation(project(":feature:explore"))
+    implementation(project(":feature:home"))
+    implementation(project(":feature:profile"))
+
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.hilt.navigation.compose)
-    implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material.icons.extended)
-    implementation(libs.androidx.compose.ui)
-    implementation(libs.androidx.compose.ui.graphics)
-    implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.compose.adaptive.navigation)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
-    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.hilt.navigation.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(libs.androidx.navigation3.runtime)
-    implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
-    implementation(libs.androidx.compose.adaptive.navigation)
-
-    // Retrofit
-    implementation(libs.hilt.android)
-    implementation(libs.retrofit)
-    implementation(libs.converter.kotlinx.serialization)
-    implementation(libs.okhttp)
-    implementation(libs.logging.interceptor)
-    implementation(libs.kotlinx.serialization.json)
-
-    // Room — see README_ROOM.md for extending entities, DAOs, and migrations
-    ksp(libs.hilt.compiler)
-    ksp(libs.androidx.room.compiler)
-    implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
-    implementation(libs.androidx.room.paging)
-    implementation(libs.sqlcipher.android)
-    implementation(libs.androidx.datastore.preferences)
-    implementation(libs.androidx.datastore.tink)
-    // Legacy EncryptedSharedPreferences migration only — see LegacyEncryptedSharedPreferencesMigration.kt
-    implementation(libs.androidx.security.crypto)
-
+    implementation(libs.androidx.navigation3.ui)
     implementation(libs.coil.compose)
-
-    // Paging — dependency ready; wire when implementing paginated lists
-    implementation(libs.androidx.paging.runtime)
-    implementation(libs.androidx.paging.compose)
-
-    // Firebase
-    implementation(libs.firebase.analytics)
-    implementation(libs.firebase.messaging)
-    implementation(libs.firebase.config)
-    implementation(libs.firebase.perf)
-
-    // Social auth
-    implementation(libs.androidx.credentials)
-    implementation(libs.androidx.credentials.play.services.auth)
-    implementation(libs.googleid)
+    // FacebookActivity and CustomTabActivity are declared in the app manifest.
     implementation(libs.facebook.login)
 
-    // Test
-    testImplementation(libs.junit)
-    testImplementation(libs.kotlinx.coroutines.test)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-    androidTestImplementation(libs.androidx.espresso.core)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.analytics)
+    implementation(libs.firebase.config)
+    implementation(libs.firebase.crashlytics)
+    implementation(libs.firebase.perf)
+
+    testImplementation(project(":core:testing"))
     androidTestImplementation(libs.androidx.junit)
-    androidTestImplementation(libs.androidx.room.testing)
-    androidTestImplementation(libs.androidx.arch.core.testing)
-    androidTestImplementation(libs.kotlinx.coroutines.test)
-    debugImplementation(libs.androidx.compose.ui.test.manifest)
+    androidTestImplementation(libs.androidx.espresso.core)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
 
-tasks.register<Exec>("brandValidate") {
-    group = "brand"
-    description = "Validate brand config, Firebase package names, and assets."
+val validateProductionFirebase by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Fails before a production release while Firebase is a placeholder or still the template's."
     workingDir = rootProject.projectDir
-    commandLine("python3", "scripts/brand_lib/cli.py", "validate")
+    commandLine("python3", "scripts/brand_lib/cli.py", "validate", "--production")
 }
 
-tasks.register<Exec>("brandApplyIdentity") {
-    group = "brand"
-    description = "Apply brand identity (package rename, theme, settings)."
-    workingDir = rootProject.projectDir
-    val dryRun = project.findProperty("brandDryRun")?.toString() == "true"
-    commandLine(
-        "python3",
-        "scripts/brand_lib/cli.py",
-        "apply",
-        "identity",
-        *(if (dryRun) arrayOf("--dry-run") else emptyArray()),
-    )
+val validateProductionSigning by tasks.registering {
+    group = "verification"
+    description = "Fails before a production release when signing credentials are missing."
+    // Read here, not in doLast: the configuration cache cannot store references to this script.
+    val isConfigured = signingPropertiesFile.exists()
+    val missingKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        .filter { signingProperties.getProperty(it).isNullOrBlank() }
+    val keyStore = signingProperties.getProperty("storeFile")?.let { rootProject.file(it) }
+    doLast {
+        check(isConfigured) {
+            "Production release signing is not configured. Copy " +
+                "secrets/signing.properties.example to secrets/signing.properties and provide a release keystore."
+        }
+        check(missingKeys.isEmpty()) {
+            "Missing release signing properties: ${missingKeys.joinToString()}"
+        }
+        check(keyStore?.isFile == true) { "Release keystore does not exist: $keyStore" }
+    }
+}
+
+// Guard the tasks that write the APK and the bundle, so install, sign and store-publishing tasks cannot
+// skip the checks.
+tasks.configureEach {
+    if (name == "packageProductionRelease" || name == "packageProductionReleaseBundle") {
+        dependsOn(validateProductionFirebase, validateProductionSigning)
+    }
 }

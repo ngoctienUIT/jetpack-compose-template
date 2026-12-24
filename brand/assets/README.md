@@ -10,23 +10,27 @@ make brand-apply
 ./scripts/brand apply firebase
 ```
 
+`make brand-apply` is **idempotent** — it removes old generated resources before copying new ones, so you can run it again safely after changing assets.
+
 ## icons/
+
+If both formats exist for one name, the XML file is used.
 
 | File | Description |
 |------|-------------|
-| `ic_launcher_foreground.xml` | Adaptive icon foreground (vector) |
-| `ic_launcher_background.xml` | Adaptive icon background (vector) |
-| `ic_stat_notification.xml` | FCM notification icon (optional, white glyph) |
-| `ic_launcher_foreground.png` | 432×432 PNG — generates mipmap PNGs via `sips` (macOS) |
+| `ic_launcher_foreground.xml` or `.png` | The logo. A vector, or a 432×432 PNG with a transparent background |
+| `ic_launcher_background.xml` or `.png` | Optional. Without it, the background is `splash_background_color` |
+| `ic_stat_notification.xml` or `.png` | Optional notification icon, a white shape on a transparent background |
+
+Keep the logo inside the middle two thirds: launchers crop the edges.
 
 ## splash/
 
+Optional. Without it, the splash screen shows the launcher icon.
+
 | File | Description |
 |------|-------------|
-| `splash_logo.png` | In-app + system splash icon (recommended 432×432) |
-| `splash_icon.png` | Alias filename also accepted |
-
-Copied to `app/src/main/res/drawable/splash_icon.*`.
+| `splash_logo.png` or `splash_logo.xml` | Splash logo (432×432 PNG recommended) |
 
 ## firebase/
 

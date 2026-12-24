@@ -1,0 +1,4 @@
+* @mobile-platform
+/build-logic/ @mobile-platform
+/core/security/ @mobile-platform @security
+/.github/ @mobile-platform

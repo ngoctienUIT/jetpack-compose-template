@@ -1,53 +1,38 @@
 # Room Database Guide
 
-Production-hardened Room setup for this template.
-
 ## Layout
+
+Everything lives in the `core:database` module. Paths below are relative to its package.
 
 ```
 core/database/
-├── domain/
-│   ├── model/User.kt
-│   ├── repository/UserRepository.kt
-│   └── usecase/
-│       ├── ObserveUsersUseCase.kt
-│       ├── ObserveUsersPagedUseCase.kt
-│       ├── SaveUserUseCase.kt
-│       └── DeleteUserUseCase.kt
-└── data/
-    ├── UserRepositoryImpl.kt
-    ├── local/UserLocalDataSource.kt
-    └── mapper/UserMapper.kt
-
-data/local/
 ├── AppDatabase.kt
 ├── ManualMigrations.kt
+├── entity/                 # Room tables
 ├── dao/
-├── entity/
-└── security/DatabasePassphraseProvider.kt
-
-di/
-├── DatabaseModule.kt
-└── UserRepositoryModule.kt
+├── data/                   # Repository, local data source, mapper
+├── domain/                 # Model, repository interface, use cases
+├── di/                     # DatabaseModule, UserRepositoryModule
+└── security/               # SQLCipher and its passphrase
 ```
 
 ---
 
 ## 1. Add a New Entity
 
-1. Create `data/local/entity/PostEntity.kt` with table/column constants and optional `@Index`.
-2. Register in `AppDatabase.kt` and rebuild to export schema to `app/schemas/`.
-3. Add domain model in `core/database/domain/model/` and mapper in `core/database/data/mapper/`.
+1. Create `entity/PostEntity.kt` with table/column constants and optional `@Index`.
+2. Register in `AppDatabase.kt` and rebuild to export the schema to `core/database/schemas/`.
+3. Add domain model in `domain/model/` and mapper in `data/mapper/`.
 4. Never expose entities to UI — map in the data layer.
 
 ---
 
 ## 2. Add a New DAO and Wire Through DI
 
-1. Create `data/local/dao/PostDao.kt`.
+1. Create `dao/PostDao.kt`.
 2. Add `abstract fun postDao(): PostDao` on `AppDatabase`.
 3. Add `@Provides` in `DatabaseModule`.
-4. Create `PostLocalDataSource` in `core/database/data/local/` (mirror `UserLocalDataSource`).
+4. Create `PostLocalDataSource` in `data/local/` (mirror `UserLocalDataSource`).
 5. Add repository interface + impl + Hilt `@Binds` module.
 
 ---
@@ -82,11 +67,11 @@ Extend `AppDatabaseMigrationTest` when bumping version.
 
 - Native lib loaded once in `TemplateApplication` via `SqlCipherInitializer`
 - Passphrase stored in encrypted DataStore + Tink (`DatabasePassphraseProvider`)
-- `openHelperFactory(SupportOpenHelperFactory(...))` in `DatabaseModule` when `!BuildConfig.DEBUG`
+- `openHelperFactory(SupportOpenHelperFactory(...))` in `DatabaseModule` when `!AppConfig.isDebug`
 
 ### Backup exclusion
 
-Keep in sync with [`SecureStorageNames.kt`](app/src/main/java/com/ngoctientnt/template/core/config/SecureStorageNames.kt):
+Keep in sync with `SecureStorageNames` in `core:common`:
 
 - `database_passphrase_prefs.xml` (legacy migration source)
 - `database_passphrase_keyset.xml` (Tink keyset)
@@ -138,7 +123,7 @@ Backed by `UserDao.pagingSource()` + `Pager` in `UserRepositoryImpl`.
 ### Unit tests (JVM, runs in CI)
 
 ```bash
-./gradlew :app:testStagingDebugUnitTest
+./gradlew :core:database:testDebugUnitTest
 ```
 
 - `UserMapperTest` — mapping round-trip
@@ -147,16 +132,13 @@ Backed by `UserDao.pagingSource()` + `Pager` in `UserRepositoryImpl`.
 ### Instrumented tests (device/emulator required)
 
 ```bash
-./gradlew :app:connectedStagingDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.class=com.ngoctientnt.template.data.local.AppDatabaseTest
+./gradlew :core:database:connectedDebugAndroidTest
 ```
 
 - `AppDatabaseTest` — DAO CRUD + `@Transaction replaceAll`
 - `AppDatabaseMigrationTest` — `MigrationTestHelper` schema validation
 
-### CI schema guard
-
-CI runs `git diff --exit-code app/schemas/` after compile — commit schema JSON after every version bump.
+Commit the schema JSON in `core/database/schemas/` after every version bump. Migration tests read it.
 
 ---
 
@@ -166,9 +148,7 @@ CI runs `git diff --exit-code app/schemas/` after compile — commit schema JSON
 |-------|------------|
 | Database instance | Hilt `@Singleton` via `DatabaseModule` |
 | Data access | Repository → LocalDataSource → DAO |
-| Domain models | `core/database/domain/` only |
-| Mapping | `core/database/data/mapper/` |
+| Domain models | `domain/` only |
+| Mapping | `data/mapper/` |
 | SQLCipher | RELEASE builds only |
-| Schema export | Commit `app/schemas/` after every bump |
-
-See also: [`UserEntity.kt`](app/src/main/java/com/ngoctientnt/template/data/local/entity/UserEntity.kt), [`UserMapper.kt`](app/src/main/java/com/ngoctientnt/template/core/database/data/mapper/UserMapper.kt), [`DatabaseModule.kt`](app/src/main/java/com/ngoctientnt/template/di/DatabaseModule.kt).
+| Schema export | Commit `core/database/schemas/` after every bump |

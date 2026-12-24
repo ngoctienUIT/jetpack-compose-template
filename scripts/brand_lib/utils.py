@@ -29,14 +29,20 @@ def load_properties(path: Path) -> dict[str, str]:
 
 
 def resolve_brand_config(root: Path) -> dict[str, str]:
-    brand_file = root / "config" / "brand.properties"
-    example_file = root / "config" / "brand.properties.example"
-    source = brand_file if brand_file.exists() else example_file
+    source = root / "config" / "brand.properties"
     if not source.exists():
-        raise FileNotFoundError(
-            "Missing config/brand.properties. Run ./scripts/brand init first."
-        )
+        raise FileNotFoundError("Missing config/brand.properties. Restore it from git.")
     return load_properties(source)
+
+
+# Java keywords plus Kotlin hard keywords: none of them works as a package or resource name.
+RESERVED_WORDS = frozenset(
+    """abstract as assert boolean break byte case catch char class const continue default do double
+    else enum extends false final finally float for fun goto if implements import in instanceof int
+    interface is long native new null object package private protected public return short static
+    strictfp super switch synchronized this throw throws transient true try typealias typeof val var
+    void volatile when while""".split()
+)
 
 
 @dataclass(frozen=True)
@@ -128,18 +134,61 @@ class DryRunWriter:
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, destination)
 
-    def move_tree(self, source: Path, destination: Path) -> None:
+    def move_tree(self, source: Path, destination: Path, root: Path) -> None:
+        """Move a package folder inside [root]; either folder may contain the other."""
         self.log(f"move {source} -> {destination}")
-        if not self.dry_run:
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            if destination.exists():
-                shutil.rmtree(destination)
-            shutil.move(str(source), str(destination))
+        if self.dry_run:
+            return
+        parked = root / ".moving"
+        source.rename(parked)
+        for parent in source.parents:
+            if parent == root or any(parent.iterdir()):
+                break
+            parent.rmdir()
+        if destination.exists():
+            source.parent.mkdir(parents=True, exist_ok=True)
+            parked.rename(source)
+            raise FileExistsError(f"{destination} already exists; nothing was replaced")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        parked.rename(destination)
 
     def rename(self, source: Path, destination: Path) -> None:
         self.log(f"rename {source} -> {destination}")
         if not self.dry_run:
             source.rename(destination)
+
+    def remove(self, path: Path) -> None:
+        self.log(f"remove {path}")
+        if not self.dry_run and path.exists():
+            path.unlink()
+
+
+def place_drawable(source: Path, res_dir: Path, name: str, writer: DryRunWriter) -> None:
+    """Install one drawable, replacing every variant so two files never claim the same name."""
+    is_png = source.suffix.lower() == ".png"
+    for stale in res_dir.glob(f"drawable*/{name}.*"):
+        writer.remove(stale)
+    # A PNG in plain `drawable/` counts as mdpi: it is blown up on real phones and fails lint.
+    writer.copy(source, res_dir / ("drawable-nodpi" if is_png else "drawable") / f"{name}{source.suffix.lower()}")
+
+
+def sort_imports(source: str) -> str:
+    """Order Kotlin imports the way ktlint wants, because a new package name changes the order."""
+
+    def rank(line: str) -> tuple[int, str]:
+        path = line.removeprefix("import ")
+        if " as " in path:
+            return 4, path
+        for index, prefix in enumerate(("java.", "javax.", "kotlin."), start=1):
+            if path.startswith(prefix):
+                return index, path
+        return 0, path
+
+    return re.sub(
+        r"(?m)^import .+(?:\nimport .+)*",
+        lambda block: "\n".join(sorted(block[0].split("\n"), key=rank)),
+        source,
+    )
 
 
 def replace_in_file(path: Path, replacements: dict[str, str], writer: DryRunWriter) -> bool:
@@ -149,9 +198,13 @@ def replace_in_file(path: Path, replacements: dict[str, str], writer: DryRunWrit
         original = path.read_text(encoding="utf-8")
     except UnicodeDecodeError:
         return False
+    if path.name.startswith("google-services") and any(new in original for new in replacements.values()):
+        return False  # Already for the new package, which may itself contain the old one.
     updated = original
     for old, new in replacements.items():
         updated = updated.replace(old, new)
+    if updated != original and path.suffix == ".kt":
+        updated = sort_imports(updated)
     if updated != original:
         writer.log(f"replace in {path}")
         if not writer.dry_run:
@@ -162,11 +215,15 @@ def replace_in_file(path: Path, replacements: dict[str, str], writer: DryRunWrit
 
 def walk_replace(root: Path, replacements: dict[str, str], writer: DryRunWriter) -> list[Path]:
     changed: list[Path] = []
-    skip_dirs = {".git", "build", ".gradle", ".idea", "__pycache__"}
+    # scripts/ keeps the template's own id on purpose: validate.py uses it to spot template Firebase.
+    # brand/ holds files the user supplied.
+    skip_dirs = {".git", "build", ".gradle", ".idea", ".kotlin", "__pycache__", "brand", "scripts"}
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in skip_dirs]
         for filename in filenames:
             path = Path(dirpath) / filename
+            if filename == "brand.properties":  # Holds both the old and the new identity.
+                continue
             if path.suffix in {".png", ".jpg", ".jpeg", ".webp", ".keystore", ".jks"}:
                 continue
             if replace_in_file(path, replacements, writer):

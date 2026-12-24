@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import shutil
 import sys
 from pathlib import Path
@@ -21,88 +22,47 @@ from validate import validate
 
 def cmd_init() -> int:
     root = repo_root()
-    brand_dest = root / "config" / "brand.properties"
-    brand_example = root / "config" / "brand.properties.example"
-
-    if not brand_example.exists():
-        print("ERROR: config/brand.properties.example not found.")
-        return 1
-
-    if brand_dest.exists():
-        print("config/brand.properties already exists — skipping copy.")
-    else:
-        shutil.copy2(brand_example, brand_dest)
-        print("Created config/brand.properties")
-
-    for name in ("signing.properties", "env.staging.properties", "env.production.properties"):
+    # signing.properties is left out: a copied example passes the "is signing configured" check.
+    for name in ("env.staging.properties", "env.production.properties"):
         example = root / "secrets" / f"{name}.example"
         dest = root / "secrets" / name
         if example.exists() and not dest.exists():
             shutil.copy2(example, dest)
             print(f"Created secrets/{name}")
-
-    asset_dirs = (
-        root / "brand" / "assets" / "icons",
-        root / "brand" / "assets" / "splash",
-        root / "brand" / "assets" / "firebase" / "staging",
-        root / "brand" / "assets" / "firebase" / "production",
-    )
-    for directory in asset_dirs:
-        directory.mkdir(parents=True, exist_ok=True)
-        print(f"Ensured {directory.relative_to(root)}/")
-
-    print("Init complete. Edit config/brand.properties and add assets under brand/assets/.")
+    print("Ready. Edit config/brand.properties to rebrand and secrets/env.*.properties for API keys.")
     return 0
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 2:
-        print("Usage: brand <init|validate|apply ...>")
+    steps = {
+        "identity": apply_identity,
+        "colors": apply_colors,
+        "icons": apply_icons,
+        "splash": apply_splash,
+        "firebase": apply_firebase,
+    }
+    parser = argparse.ArgumentParser(prog="brand", description="Rebrand this project from config/brand.properties.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("init", help="create local secrets files from the examples")
+    check = commands.add_parser("validate", help="check brand, Firebase and resources")
+    check.add_argument("--production", action="store_true", help="also require this app's own Firebase project")
+    apply = commands.add_parser("apply", help="apply the brand to the sources")
+    apply.add_argument("step", nargs="?", default="all", choices=["all", *steps])
+    apply.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+
+    try:
+        if args.command == "init":
+            return cmd_init()
+        if args.command == "validate":
+            return validate(production=args.production)
+        for step in steps.values() if args.step == "all" else [steps[args.step]]:
+            step(dry_run=args.dry_run)
+        return 0 if args.dry_run or args.step != "all" else validate()
+    except (FileNotFoundError, FileExistsError, ValueError) as error:
+        print(f"ERROR: {error}", file=sys.stderr)
         return 1
-
-    command = argv[1]
-    args = argv[2:]
-    dry_run = "--dry-run" in args
-    force = "--force" in args
-
-    if command == "init":
-        return cmd_init()
-    if command == "validate":
-        return validate(force=force)
-    if command == "apply":
-        if not args or args[0] == "all":
-            steps = (
-                lambda: apply_identity(dry_run=dry_run, force=force),
-                lambda: apply_colors(dry_run=dry_run),
-                lambda: apply_icons(dry_run=dry_run),
-                lambda: apply_splash(dry_run=dry_run),
-                lambda: apply_firebase(dry_run=dry_run),
-            )
-            for step in steps:
-                code = step()
-                if code != 0:
-                    return code
-            if not dry_run:
-                return validate(force=True)
-            return 0
-
-        subcommand = args[0]
-        if subcommand == "identity":
-            return apply_identity(dry_run=dry_run, force=force)
-        if subcommand == "colors":
-            return apply_colors(dry_run=dry_run)
-        if subcommand == "icons":
-            return apply_icons(dry_run=dry_run)
-        if subcommand == "splash":
-            return apply_splash(dry_run=dry_run)
-        if subcommand == "firebase":
-            return apply_firebase(dry_run=dry_run)
-        print(f"Unknown apply subcommand: {subcommand}")
-        return 1
-
-    print(f"Unknown command: {command}")
-    return 1
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(main(sys.argv[1:]))

@@ -1,4 +1,5 @@
 pluginManagement {
+    includeBuild("build-logic")
     repositories {
         google {
             content {
@@ -24,3 +25,18 @@ dependencyResolutionManagement {
 
 rootProject.name = "Template"
 include(":app")
+include(":core:appinfo")
+include(":core:auth")
+include(":core:common")
+include(":core:database")
+include(":core:designsystem")
+include(":core:navigation")
+include(":core:network")
+include(":core:notification")
+include(":core:security")
+include(":core:settings")
+include(":core:testing")
+include(":feature:auth")
+include(":feature:explore")
+include(":feature:home")
+include(":feature:profile")

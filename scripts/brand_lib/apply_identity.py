@@ -1,14 +1,14 @@
-"""Apply brand identity: package rename, class/theme renames, settings.gradle."""
+"""Apply brand identity: package, Application class, theme and Gradle project name."""
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
 from utils import (
     BrandSettings,
     DryRunWriter,
-    replace_in_file,
     repo_root,
     resolve_brand_config,
     update_settings_gradle,
@@ -16,79 +16,70 @@ from utils import (
 )
 
 
-def _move_package_tree(root: Path, brand: BrandSettings, writer: DryRunWriter) -> None:
+def _source_paths(root: Path, pattern: str) -> list[Path]:
+    generated = {".git", ".gradle", "build"}
+    return sorted(path for path in root.glob(pattern) if generated.isdisjoint(path.relative_to(root).parts))
+
+
+def _move_sources(root: Path, brand: BrandSettings, writer: DryRunWriter) -> None:
     if brand.legacy_application_id == brand.application_id:
         return
 
-    java_roots = [
-        root / "app" / "src" / "main" / "java",
-        root / "app" / "src" / "test" / "java",
-        root / "app" / "src" / "androidTest" / "java",
-    ]
-
-    for java_root in java_roots:
+    for java_root in _source_paths(root, "**/src/*/java"):
         source = java_root / brand.legacy_package_path
-        destination = java_root / brand.package_path
-        if not source.exists():
-            continue
-        if source.resolve() == destination.resolve():
-            continue
-        writer.move_tree(source, destination)
+        if source.exists():
+            writer.move_tree(source, java_root / brand.package_path, java_root)
+
+    # Room names its schema folder after the database class, so migration tests need the new package.
+    for schema in _source_paths(root, f"**/schemas/{brand.legacy_application_id}.*"):
+        writer.rename(schema, schema.with_name(schema.name.replace(brand.legacy_application_id, brand.application_id)))
 
 
 def _rename_application_class(root: Path, brand: BrandSettings, writer: DryRunWriter) -> None:
-    if brand.legacy_application_class == brand.application_class:
-        return
-
-    java_root = root / "app" / "src" / "main" / "java"
-    legacy_file = java_root / brand.package_path / f"{brand.legacy_application_class}.kt"
-    new_file = java_root / brand.package_path / f"{brand.application_class}.kt"
-
-    if legacy_file.exists() and legacy_file != new_file:
-        writer.rename(legacy_file, new_file)
+    package_dir = root / "app" / "src" / "main" / "java" / brand.package_path
+    legacy_file = package_dir / f"{brand.legacy_application_class}.kt"
+    if brand.legacy_application_class != brand.application_class and legacy_file.exists():
+        writer.rename(legacy_file, package_dir / f"{brand.application_class}.kt")
 
 
-def apply_identity(dry_run: bool = False, force: bool = False) -> int:
+def _remember_identity(root: Path, brand: BrandSettings, writer: DryRunWriter) -> None:
+    """Record what the sources now use, so the next rename starts from here."""
+    path = root / "config" / "brand.properties"
+    content = path.read_text(encoding="utf-8")
+    for key, value in {
+        "legacy.application_id": brand.application_id,
+        "legacy.application_class": brand.application_class,
+        "legacy.theme_name": brand.theme_name,
+    }.items():
+        content = re.sub(rf"(?m)^{re.escape(key)}=.*$", f"{key}={value}", content)
+    writer.write_text(path, content)
+
+
+def apply_identity(dry_run: bool = False) -> int:
     root = repo_root()
-    props = resolve_brand_config(root)
-    brand = BrandSettings.from_props(props)
+    brand = BrandSettings.from_props(resolve_brand_config(root))
     writer = DryRunWriter(dry_run=dry_run)
 
-    if not brand.identity_changed and not force:
-        print(
-            "Identity unchanged (application_id/class/theme match legacy values). "
-            "Edit config/brand.properties or pass --force."
-        )
-        return 0
-
-    replacements = {
-        brand.legacy_application_id: brand.application_id,
-        brand.legacy_application_class: brand.application_class,
-        brand.legacy_theme_name: brand.theme_name,
-        f"{brand.legacy_theme_name}.Main": f"{brand.theme_name}.Main",
-    }
-
-    _move_package_tree(root, brand, writer)
-    _rename_application_class(root, brand, writer)
-
     changed: list[Path] = []
-    replace_targets = [
-        root / "app",
-        root / "settings.gradle.kts",
-    ]
-    for target in replace_targets:
-        if target.is_file():
-            if replace_in_file(target, replacements, writer):
-                changed.append(target)
-        elif target.is_dir():
-            changed.extend(walk_replace(target, replacements, writer))
+    if brand.identity_changed:
+        _move_sources(root, brand, writer)
+        _rename_application_class(root, brand, writer)
+        changed = walk_replace(
+            root,
+            {
+                brand.legacy_application_id: brand.application_id,
+                brand.legacy_package_path.as_posix(): brand.package_path.as_posix(),
+                brand.legacy_application_class: brand.application_class,
+                brand.legacy_theme_name: brand.theme_name,
+            },
+            writer,
+        )
+        _remember_identity(root, brand, writer)
     update_settings_gradle(root, brand.gradle_project_name, writer)
 
-    print(f"Identity apply complete. {len(changed)} file(s) updated.")
+    print(f"Identity applied. {len(changed)} file(s) updated.")
     return 0
 
 
 if __name__ == "__main__":
-    dry_run_flag = "--dry-run" in sys.argv
-    force_flag = "--force" in sys.argv
-    sys.exit(apply_identity(dry_run=dry_run_flag, force=force_flag))
+    sys.exit(apply_identity(dry_run="--dry-run" in sys.argv))

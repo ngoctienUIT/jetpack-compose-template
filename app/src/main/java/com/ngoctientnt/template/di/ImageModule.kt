@@ -6,14 +6,15 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import coil.util.DebugLogger
 import com.ngoctientnt.template.BuildConfig
-import com.ngoctientnt.template.ui.component.image.AppImageLoaderConfig
+import com.ngoctientnt.template.core.designsystem.component.image.AppImageLoaderConfig
+import com.ngoctientnt.template.core.network.di.PublicOkHttpClient
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import javax.inject.Singleton
 import okhttp3.OkHttpClient
+import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
