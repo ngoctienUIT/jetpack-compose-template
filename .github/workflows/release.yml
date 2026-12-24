@@ -29,7 +29,7 @@ jobs:
         run: make verify bundle-production
       - name: Create checksums
         run: find app/build/outputs -type f \( -name '*.aab' -o -name '*.apk' \) -exec sha256sum {} \; > checksums.txt
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: |
             app/build/outputs/**/*.aab
