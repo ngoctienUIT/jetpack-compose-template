@@ -1,0 +1,5 @@
+<resources>
+    <string name="explore_title">Explore</string>
+    <string name="explore_subtitle">Discover new content here.</string>
+    <string name="explore_empty">No items to explore yet.</string>
+</resources>

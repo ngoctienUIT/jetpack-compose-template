@@ -1,0 +1,30 @@
+<resources>
+    <string name="login_title">Đăng nhập</string>
+    <string name="login_email">Email</string>
+    <string name="login_password">Mật khẩu</string>
+    <string name="login_sign_in">Đăng nhập</string>
+    <string name="login_forgot_password">Quên mật khẩu?</string>
+    <string name="login_error_empty_fields">Vui lòng nhập email và mật khẩu.</string>
+    <string name="login_no_account">Chưa có tài khoản? Đăng ký</string>
+    <string name="signup_title">Tạo tài khoản</string>
+    <string name="signup_display_name">Tên hiển thị</string>
+    <string name="signup_confirm_password">Xác nhận mật khẩu</string>
+    <string name="signup_create_account">Tạo tài khoản</string>
+    <string name="signup_already_have_account">Đã có tài khoản? Đăng nhập</string>
+    <string name="signup_error_empty_fields">Vui lòng điền đầy đủ thông tin.</string>
+    <string name="signup_error_password_mismatch">Mật khẩu không khớp.</string>
+    <plurals name="signup_error_password_too_short">
+        <item quantity="other">Mật khẩu phải có ít nhất %1$d ký tự.</item>
+    </plurals>
+    <string name="auth_or_continue_with">Hoặc tiếp tục với</string>
+    <string name="auth_continue_with_google">Tiếp tục với Google</string>
+    <string name="auth_continue_with_facebook">Tiếp tục với Facebook</string>
+    <string name="auth_error_social_not_configured">Đăng nhập mạng xã hội chưa được cấu hình cho bản build này.</string>
+    <string name="auth_error_social_failed">Đăng nhập mạng xã hội thất bại. Vui lòng thử lại.</string>
+    <string name="login_error_social_auth_failed">Đăng nhập mạng xã hội đã bị hủy hoặc thất bại.</string>
+    <string name="forgot_password_title">Đặt lại mật khẩu</string>
+    <string name="forgot_password_subtitle">Nhập email để nhận liên kết đặt lại mật khẩu.</string>
+    <string name="forgot_password_sent">Nếu email này đã đăng ký, liên kết đặt lại đang được gửi đến bạn.</string>
+    <string name="forgot_password_submit">Gửi liên kết</string>
+    <string name="forgot_password_error_empty_email">Vui lòng nhập email.</string>
+</resources>

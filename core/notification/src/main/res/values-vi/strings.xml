@@ -1,0 +1,5 @@
+<resources>
+    <string name="default_notification_channel_id">default_notification_channel</string>
+    <string name="notification_channel_name">Thông báo chung</string>
+    <string name="notification_channel_description">Cập nhật và thông báo từ ứng dụng</string>
+</resources>

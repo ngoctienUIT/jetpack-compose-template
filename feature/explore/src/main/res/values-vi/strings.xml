@@ -1,0 +1,5 @@
+<resources>
+    <string name="explore_title">Khám phá</string>
+    <string name="explore_subtitle">Tìm nội dung mới tại đây.</string>
+    <string name="explore_empty">Chưa có nội dung để khám phá.</string>
+</resources>
